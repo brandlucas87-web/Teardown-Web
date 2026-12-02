@@ -1,0 +1,8 @@
+# Netlify Redirects for Teardown Web
+# Root is dist/ folder
+
+# API endpoint
+/td_log  /.netlify/functions/td_log  200
+
+# SPA fallback
+/*  /index.html  200

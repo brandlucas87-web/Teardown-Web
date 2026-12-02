@@ -1,0 +1,25 @@
+# Netlify Headers for Teardown Web
+# Root is dist/ folder
+
+/teardown.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/teardown.js
+  Content-Type: application/javascript
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/manifest.json
+  Content-Type: application/json
+  Cache-Control: no-cache, must-revalidate
+  Access-Control-Allow-Origin: *
+
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, POST, OPTIONS
+  Access-Control-Allow-Headers: Content-Type

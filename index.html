@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teardown Web (WASM)</title>
+  <style>
+    @font-face {
+      font-family: 'TeardownRegular';
+      src: url('https://raw.githubusercontent.com/brandlucas87-web/Teardown-Data/main/data/ui/font/regular.ttf') format('truetype');
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: 'TeardownMedium';
+      src: url('https://raw.githubusercontent.com/brandlucas87-web/Teardown-Data/main/data/ui/font/medium.ttf') format('truetype');
+      font-weight: 500;
+    }
+    @font-face {
+      font-family: 'TeardownBold';
+      src: url('https://raw.githubusercontent.com/brandlucas87-web/Teardown-Data/main/data/ui/font/bold.ttf') format('truetype');
+      font-weight: 700;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: 'TeardownRegular', sans-serif;
+    }
+    #canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+    }
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      z-index: 100;
+      pointer-events: none;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    #loading-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+    #progress-container {
+      width: 60%;
+      max-width: 400px;
+      height: 4px;
+    }
+    #progress-bar-bg {
+      height: 100%;
+      background: #1a1a1a;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    #progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #fff;
+      border-radius: 2px;
+      transition: width 0.1s linear;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading-screen">
+    <div id="progress-container">
+      <div id="progress-bar-bg">
+        <div id="progress-bar" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+
+  <script>
+    window.addEventListener('error', function (ev) {
+      if (ev && ev.error && ev.error.stack) {
+        console.error('[WASM_STACK] ' + ev.error.stack.replace(/\s+/g, ' | '));
+      }
+    });
+
+    const loadingScreen = document.getElementById('loading-screen');
+    const progressBar = document.getElementById('progress-bar');
+
+    function updateProgress(percent) {
+      percent = Math.max(0, Math.min(100, percent));
+      progressBar.style.width = percent + '%';
+    }
+
+    async function fetchWithProgress(url, onProgress) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const contentLength = response.headers.get('content-length');
+      const total = contentLength ? parseInt(contentLength, 10) : 0;
+      let loaded = 0;
+
+      const reader = response.body.getReader();
+      const chunks = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.length;
+        if (total > 0) onProgress(loaded / total);
+      }
+
+      const allChunks = new Uint8Array(loaded);
+      let offset = 0;
+      for (const chunk of chunks) {
+        allChunks.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return new Response(allChunks, { headers: response.headers });
+    }
+
+    (async function () {
+      const canvas = document.getElementById('canvas');
+      let manifest = null;
+
+      try {
+        // Phase 1: Manifest (5-15%)
+        updateProgress(5);
+        const manifestRes = await fetchWithProgress(
+          'https://raw.githubusercontent.com/brandlucas87-web/Teardown-Data/main/manifest.json',
+          (p) => updateProgress(5 + p * 10)
+        );
+        manifest = await manifestRes.json();
+
+        // Phase 2: Fonts (20-30%)
+        updateProgress(20);
+        await Promise.allSettled([
+          document.fonts.load('400 24px TeardownRegular'),
+          document.fonts.load('500 24px TeardownMedium'),
+          document.fonts.load('700 24px TeardownBold')
+        ]);
+
+        // Phase 3: WASM JS (35-50%) - root level on Netlify
+        updateProgress(35);
+        const jsRes = await fetchWithProgress(
+          '/teardown.js',
+          (p) => updateProgress(35 + p * 15)
+        );
+        const jsText = await jsRes.text();
+
+        // Phase 4: WASM Binary (55-90%) - root level on Netlify
+        updateProgress(55);
+        const wasmRes = await fetchWithProgress(
+          '/teardown.wasm',
+          (p) => updateProgress(55 + p * 35)
+        );
+        const wasmBytes = await wasmRes.arrayBuffer();
+
+        // Phase 5: Initialize (92-100%)
+        updateProgress(92);
+
+        window.Module = {
+          canvas: canvas,
+          tdManifest: manifest,
+          locateFile: function (path) {
+            if (path.endsWith('.wasm')) return URL.createObjectURL(new Blob([wasmBytes], { type: 'application/wasm' }));
+            return '/' + path;
+          },
+          instantiateWasm: function (imports, successCallback) {
+            WebAssembly.instantiate(wasmBytes, imports).then(result => {
+              successCallback(result.instance, result.module);
+            }).catch(err => { console.error('WASM instantiate failed:', err); throw err; });
+            return {};
+          },
+          onRuntimeInitialized: function () {
+            updateProgress(100);
+            setTimeout(() => {
+              loadingScreen.classList.add('hidden');
+              canvas.focus();
+            }, 300);
+          },
+          print: function (text) { console.log('[TD]', text); },
+          printErr: function (text) { console.error('[TD]', text); }
+        };
+
+        const script = document.createElement('script');
+        script.textContent = jsText;
+        document.body.appendChild(script);
+
+      } catch (err) {
+        progressBar.style.background = '#ff4444';
+        console.error('[Teardown Web] Load failed:', err);
+      }
+    })();
+  </script>
+</body>
+</html>
