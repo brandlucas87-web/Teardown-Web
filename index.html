@@ -33,6 +33,15 @@
       background: #000;
       font-family: 'TeardownRegular', sans-serif;
     }
+    /* Hide Netlify badge */
+    iframe#nl-badge-frame,
+    iframe[id^="nl-badge"],
+    [id^="nl-"] {
+      display: none !important;
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
     #canvas {
       display: block;
       width: 100vw;
