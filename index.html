@@ -168,7 +168,7 @@
         // Phase 3: WASM JS (35-50%) - root level on Netlify
         updateProgress(35);
         const jsRes = await fetchWithProgress(
-          '/teardown.js',
+          './teardown.js',
           (p) => updateProgress(35 + p * 15)
         );
         const jsText = await jsRes.text();
@@ -176,7 +176,7 @@
         // Phase 4: WASM Binary (55-90%) - root level on Netlify
         updateProgress(55);
         const wasmRes = await fetchWithProgress(
-          '/teardown.wasm',
+          './teardown.wasm',
           (p) => updateProgress(55 + p * 35)
         );
         const wasmBytes = await wasmRes.arrayBuffer();
@@ -189,7 +189,7 @@
           tdManifest: manifest,
           locateFile: function (path) {
             if (path.endsWith('.wasm')) return URL.createObjectURL(new Blob([wasmBytes], { type: 'application/wasm' }));
-            return '/' + path;
+            return './' + path;
           },
           instantiateWasm: function (imports, successCallback) {
             WebAssembly.instantiate(wasmBytes, imports).then(result => {
