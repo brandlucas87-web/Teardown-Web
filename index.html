@@ -117,7 +117,7 @@
     }
 
     async function fetchWithProgress(url, onProgress) {
-      const response = await fetch(url);
+      const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const contentLength = response.headers.get('content-length');
@@ -147,6 +147,7 @@
     (async function () {
       const canvas = document.getElementById('canvas');
       let manifest = null;
+      const BUILD_VERSION = '20261203-1';
 
       try {
         // Phase 1: Manifest (5-15%)
@@ -168,7 +169,7 @@
         // Phase 3: WASM JS (35-50%) - root level on Netlify
         updateProgress(35);
         const jsRes = await fetchWithProgress(
-          './teardown.js',
+          './teardown.js?v=' + BUILD_VERSION,
           (p) => updateProgress(35 + p * 15)
         );
         const jsText = await jsRes.text();
@@ -176,7 +177,7 @@
         // Phase 4: WASM Binary (55-90%) - root level on Netlify
         updateProgress(55);
         const wasmRes = await fetchWithProgress(
-          './teardown.wasm',
+          './teardown.wasm?v=' + BUILD_VERSION,
           (p) => updateProgress(55 + p * 35)
         );
         const wasmBytes = await wasmRes.arrayBuffer();
